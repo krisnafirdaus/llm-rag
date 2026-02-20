@@ -1,21 +1,16 @@
-const sanitize = (str: string): string => {
-  // Remove control characters and limit length to prevent log injection
-  return str
-    .replace(/[\x00-\x1F\x7F-\x9F]/g, '')
-    .slice(0, 10000);
-};
+import pino from 'pino';
 
-export const logger = {
-  info: (message: string, meta?: any) => {
-    const safeMessage = sanitize(message);
-    console.log(`[INFO] ${new Date().toISOString()} - ${safeMessage}`, meta ? JSON.stringify(meta) : '');
-  },
-  error: (message: string, error?: any) => {
-    const safeMessage = sanitize(message);
-    console.error(`[ERROR] ${new Date().toISOString()} - ${safeMessage}`, error || '');
-  },
-  warn: (message: string, meta?: any) => {
-    const safeMessage = sanitize(message);
-    console.warn(`[WARN] ${new Date().toISOString()} - ${safeMessage}`, meta ? JSON.stringify(meta) : '');
-  }
-};
+// Setup pino logger
+// In development, we use pino-pretty for readable console output
+// In production, it defaults to standard JSON logging
+export const logger = pino({
+  level: process.env.LOG_LEVEL || 'info',
+  transport: process.env.NODE_ENV !== 'production' ? {
+    target: 'pino-pretty',
+    options: {
+      colorize: true,
+      translateTime: 'SYS:standard',
+      ignore: 'pid,hostname'
+    }
+  } : undefined
+});

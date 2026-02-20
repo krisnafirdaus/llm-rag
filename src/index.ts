@@ -4,11 +4,16 @@ dotenv.config();
 
 import { createServer } from './server';
 import { logger } from './utils/logger';
+import { mockDocuments } from './data/mockData';
+import { RetrievalService } from './services/retrievalService';
+import { LLMService } from './services/llmService';
 
 const PORT = process.env.PORT || 3000;
 
 const startServer = () => {
-  const app = createServer();
+  const retrievalService = new RetrievalService(mockDocuments);
+  const llmService = new LLMService();
+  const app = createServer(retrievalService, llmService);
 
   app.listen(PORT, () => {
     logger.info(`Server is running on port ${PORT}`);

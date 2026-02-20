@@ -6,15 +6,16 @@ export interface Document {
   text: string;
 }
 
-export interface AnswerRequest {
-  question: string;
-}
-
 export interface SourceSnippet {
   title: string;
   section: string;
   page: number;
   snippet: string;
+}
+
+/** Request body for POST /api/answer */
+export interface AnswerRequest {
+  question: string;
 }
 
 export interface AnswerResponse {

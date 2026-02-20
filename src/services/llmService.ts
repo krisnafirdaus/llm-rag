@@ -1,6 +1,8 @@
 import { OpenAI } from 'openai';
 import { Document, SourceSnippet } from '../types';
 import { logger } from '../utils/logger';
+import { LLMUnavailableError } from '../utils/errors';
+import { LLM_MODEL, LLM_TEMPERATURE, LLM_TIMEOUT_MS } from '../config';
 
 export class LLMService {
   private openai: OpenAI | null = null;
@@ -12,12 +14,12 @@ export class LLMService {
       logger.warn('No OPENAI_API_KEY found. Running LLM service in Mock Mode.');
       this.isMockMode = true;
     } else {
-      this.openai = new OpenAI({ apiKey, timeout: 30000 }); // 30 second timeout
+      this.openai = new OpenAI({ apiKey, timeout: LLM_TIMEOUT_MS });
     }
   }
 
   public async generateAnswer(question: string, contextDocuments: Document[]): Promise<{ answer: string, sources: SourceSnippet[] }> {
-    logger.info(`Generating answer for: "${question}" using ${contextDocuments.length} context documents.`);
+    logger.info({ question, docsCount: contextDocuments.length }, 'Generating answer');
 
     const sources: SourceSnippet[] = contextDocuments.map(doc => ({
       title: doc.title,
@@ -51,7 +53,7 @@ export class LLMService {
 You will be provided with a set of retrieved regulation documents.
 Answer the user's question using ONLY the provided context.
 If the answer cannot be found in the provided context, inform the user that you don't know the answer based on the available documents.
-Always keep your answers concise and directly to the point. Respond in the same language as the question (mostly German or English).`;
+Always keep your answers concise and directly to the point. Respond in the same language as the question.`;
 
     const userPrompt = `Context:\n${contextText}\n\nQuestion:\n${question}`;
 
@@ -61,29 +63,32 @@ Always keep your answers concise and directly to the point. Respond in the same 
           { role: 'system', content: systemPrompt },
           { role: 'user', content: userPrompt }
         ],
-        model: 'gpt-3.5-turbo', // Using 3.5-turbo for speed and cost-efficiency in this exercise
-        temperature: 0.1, // Low temperature for more factual answers
+        model: LLM_MODEL,
+        temperature: LLM_TEMPERATURE,
       });
 
       const answer = completion.choices[0]?.message?.content || "Sorry, an error occurred while generating the answer.";
-      
+
       return { answer, sources };
-    } catch (error: any) {
-      logger.error('Error calling OpenAI API:', error);
-      throw new Error(`Failed to generate answer: ${error.message}`);
+    } catch (error: unknown) {
+      logger.error({ err: error }, 'Error calling OpenAI API');
+      const errorMessage = error instanceof Error ? error.message : String(error);
+      throw new LLMUnavailableError(`LLM provider unavailable: ${errorMessage}`, error);
     }
   }
 
   private generateMockAnswer(question: string, contextDocuments: Document[], sources: SourceSnippet[]): { answer: string, sources: SourceSnippet[] } {
     // Hardcoded mock logic for demonstration when no API key is present
     let mockAnswer = "Based on the provided regulations, ";
-    
+
     const lowerQ = question.toLowerCase();
-    
-    if (lowerQ.includes('kleinbauten') || lowerQ.includes('small structure') || lowerQ.includes('high')) {
-      mockAnswer += "small structures (Kleinbauten) can have a maximum height of 4 meters (or 3.5m depending on the distance to the boundary) and a maximum area of 50 m². They must only have one floor.";
-    } else if (lowerQ.includes('abstand') || lowerQ.includes('distance')) {
-      mockAnswer += "the basic boundary distance for main buildings is 5m, but can be reduced to 2m for small structures.";
+
+    if (lowerQ.includes('small') || lowerQ.includes('height')) {
+      mockAnswer += "small structures can have a maximum height of 4 meters and a maximum area of 50m².";
+    } else if (lowerQ.includes('distance') || lowerQ.includes('setback')) {
+      mockAnswer += "the standard minimum boundary setback is 5m, but can be reduced to 2m for small structures.";
+    } else if (lowerQ.includes('parking')) {
+      mockAnswer += "a minimum of one parking space must be provided per residential unit.";
     } else {
       mockAnswer += "I have found some relevant documents, please review the sources provided below.";
     }
